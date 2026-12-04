@@ -1,20 +1,3 @@
-"""
-Deteksi gestur tangan lewat kamera + efek visual.
-
-  👎  Jempol ke bawah      -> efek HUJAN
-  ❤️  Bentuk love          -> efek LOVE (2 tangan membentuk hati, atau finger heart
-                              yaitu jempol + telunjuk bersilang)
-  🤘  Rock / metal         -> efek DISKO jedag-jedug
-
-Install dulu:
-    pip install opencv-python mediapipe numpy
-
-Jalankan:
-    python gesture_effects.py
-
-Tekan 'q' untuk keluar.
-"""
-
 import colorsys
 import math
 import random
