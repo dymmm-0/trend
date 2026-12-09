@@ -113,6 +113,27 @@ def is_two_hand_heart(hands, w, h):
     return thumb_d < hs * 0.9 and index_d < hs * 0.9 and index_above
 
 
+def is_thumbs_up(lm, w, h):
+    """Jempol ke atas: jempol lurus, jari lain menekuk, ujung jempol paling tinggi."""
+    s = hand_state(lm, w, h)
+    fingers_folded = not (s["index"] or s["middle"] or s["ring"] or s["pinky"])
+    thumb_tip_y = px(lm, 4, w, h)[1]
+    highest_other = min(px(lm, i, w, h)[1] for i in (0, 5, 9, 13, 17))
+    return s["thumb"] and fingers_folded and thumb_tip_y < highest_other
+
+
+def is_peace(lm, w, h):
+    """Peace / V: telunjuk & tengah lurus, manis & kelingking menekuk."""
+    s = hand_state(lm, w, h)
+    return s["index"] and s["middle"] and not s["ring"] and not s["pinky"]
+
+
+def is_open_palm(lm, w, h):
+    """Telapak terbuka: semua jari lurus."""
+    s = hand_state(lm, w, h)
+    return all(s.values())
+
+
 def detect_gesture(hands, w, h):
     if not hands:
         return None
@@ -127,11 +148,23 @@ def detect_gesture(hands, w, h):
     for lm in hands:
         if is_finger_heart(lm, w, h):
             return "love"
+    for lm in hands:
+        if is_peace(lm, w, h):
+            return "sparkle"
+    for lm in hands:
+        if is_thumbs_up(lm, w, h):
+            return "confetti"
+    for lm in hands:
+        if is_open_palm(lm, w, h):
+            return "snow"
     return None
 
 
 rain_drops = []
 hearts = []
+confetti_pieces = []
+sparkles = []
+snowflakes = []
 
 
 def effect_rain(frame):
@@ -239,11 +272,120 @@ def effect_disco(frame):
     return frame
 
 
-EFFECTS = {"rain": effect_rain, "love": effect_love, "disco": effect_disco}
+def draw_star(img, cx, cy, size, color):
+    for ang in (0, math.pi / 2, math.pi / 4, -math.pi / 4):
+        ln = size if ang in (0, math.pi / 2) else size * 0.55
+        dx, dy = math.cos(ang) * ln, math.sin(ang) * ln
+        cv2.line(
+            img,
+            (int(cx - dx), int(cy - dy)),
+            (int(cx + dx), int(cy + dy)),
+            color,
+            2,
+        )
+
+
+def effect_confetti(frame):
+    h, w = frame.shape[:2]
+    for _ in range(40):
+        confetti_pieces.append(
+            {
+                "x": random.randint(0, w),
+                "y": random.randint(-h // 2, 0),
+                "speed": random.uniform(4, 12),
+                "drift": random.uniform(-1.5, 1.5),
+                "size": random.randint(4, 9),
+                "phase": random.uniform(0, 6.28),
+                "color": random.choice(
+                    [
+                        (0, 0, 255), (0, 255, 0), (255, 0, 0),
+                        (0, 255, 255), (255, 0, 255), (0, 215, 255),
+                        (255, 255, 255),
+                    ]
+                ),
+            }
+        )
+    for c in confetti_pieces:
+        c["y"] += c["speed"]
+        c["x"] += c["drift"] + math.sin(time.time() * 5 + c["phase"]) * 1.5
+        s = c["size"]
+        pts = np.array(
+            [
+                [c["x"] - s, c["y"] - s // 2],
+                [c["x"] + s, c["y"] - s // 2],
+                [c["x"] + s, c["y"] + s // 2],
+                [c["x"] - s, c["y"] + s // 2],
+            ],
+            dtype=np.int32,
+        )
+        cv2.fillPoly(frame, [pts], c["color"])
+    confetti_pieces[:] = [c for c in confetti_pieces if c["y"] < h + 30]
+    return frame
+
+
+def effect_sparkle(frame):
+    h, w = frame.shape[:2]
+    tint = np.full_like(frame, (80, 30, 90))
+    frame = cv2.addWeighted(frame, 0.85, tint, 0.15, 0)
+
+    for _ in range(10):
+        sparkles.append(
+            {
+                "x": random.randint(0, w),
+                "y": random.randint(0, h),
+                "size": random.randint(6, 20),
+                "life": random.randint(10, 22),
+                "hue": random.uniform(0, 1),
+            }
+        )
+    overlay = frame.copy()
+    for s in sparkles:
+        s["life"] -= 1
+        r, g, b = colorsys.hsv_to_rgb(s["hue"], 1, 1)
+        draw_star(overlay, s["x"], s["y"], s["size"], (int(b * 255), int(g * 255), int(r * 255)))
+    frame = cv2.addWeighted(overlay, 0.85, frame, 0.15, 0)
+    sparkles[:] = [s for s in sparkles if s["life"] > 0]
+    return frame
+
+
+def effect_snow(frame):
+    h, w = frame.shape[:2]
+    tint = np.full_like(frame, (200, 190, 160))
+    frame = cv2.addWeighted(frame, 0.78, tint, 0.22, 0)
+
+    for _ in range(12):
+        snowflakes.append(
+            {
+                "x": random.randint(0, w),
+                "y": random.randint(-h // 3, 0),
+                "size": random.randint(2, 6),
+                "speed": random.uniform(1.5, 4),
+                "phase": random.uniform(0, 6.28),
+            }
+        )
+    for f in snowflakes:
+        f["y"] += f["speed"]
+        f["x"] += math.sin(time.time() * 2 + f["phase"]) * 0.9
+        cv2.circle(frame, (int(f["x"]), int(f["y"])), f["size"], (255, 255, 255), -1)
+    snowflakes[:] = [f for f in snowflakes if f["y"] < h + 20]
+    return frame
+
+
+EFFECTS = {
+    "rain": effect_rain,
+    "love": effect_love,
+    "disco": effect_disco,
+    "confetti": effect_confetti,
+    "sparkle": effect_sparkle,
+    "snow": effect_snow,
+}
 LABELS = {
     "rain": "Jempol ke bawah -> HUJAN",
     "love": "Love -> LOVE",
     "disco": "Rock -> DISKO",
+    "confetti": "Jempol ke atas -> CONFETTI",
+    "sparkle": "Peace / V -> KILAU",
+    "snow": "Telapak terbuka -> SALJU",
 }
 
 def main():
@@ -290,11 +432,17 @@ def main():
             else:
                 rain_drops.clear()
                 hearts.clear()
+                confetti_pieces.clear()
+                sparkles.clear()
+                snowflakes.clear()
 
             for lm in hand_list:
                 draw_hand(frame, lm, w, h)
 
-            text = LABELS.get(stable, "Tunjukkan gestur: jempol bawah / love / rock")
+            text = LABELS.get(
+                stable,
+                "Gestur: jempol bawah / love / rock / jempol atas / peace / telapak",
+            )
             cv2.putText(frame, text, (15, h - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 4)
             cv2.putText(frame, text, (15, h - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
 
