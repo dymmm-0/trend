@@ -1,29 +1,44 @@
 import colorsys
 import math
+import os
 import random
 import time
-from collections import Counter, deque
-
-import os
 import urllib.request
+from collections import Counter, deque
 
 import cv2
 import mediapipe as mp
 import numpy as np
 
-
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
     "hand_landmarker/float16/latest/hand_landmarker.task"
 )
-MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hand_landmarker.task")
+MODEL_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "hand_landmarker.task"
+)
 
 HAND_CONNECTIONS = [
-    (0, 1), (1, 2), (2, 3), (3, 4),
-    (0, 5), (5, 6), (6, 7), (7, 8),
-    (5, 9), (9, 10), (10, 11), (11, 12),
-    (9, 13), (13, 14), (14, 15), (15, 16),
-    (13, 17), (17, 18), (18, 19), (19, 20),
+    (0, 1),
+    (1, 2),
+    (2, 3),
+    (3, 4),
+    (0, 5),
+    (5, 6),
+    (6, 7),
+    (7, 8),
+    (5, 9),
+    (9, 10),
+    (10, 11),
+    (11, 12),
+    (9, 13),
+    (13, 14),
+    (14, 15),
+    (15, 16),
+    (13, 17),
+    (17, 18),
+    (18, 19),
+    (19, 20),
     (0, 17),
 ]
 
@@ -41,7 +56,6 @@ def draw_hand(frame, lm, w, h):
         cv2.line(frame, pts[a], pts[b], (0, 255, 0), 2)
     for p in pts:
         cv2.circle(frame, p, 4, (0, 0, 255), -1)
-
 
 
 def px(lm, i, w, h):
@@ -200,7 +214,12 @@ def draw_heart(img, cx, cy, size, color):
     pts = []
     for t in np.linspace(0, 2 * math.pi, 40):
         x = 16 * math.sin(t) ** 3
-        y = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
+        y = (
+            13 * math.cos(t)
+            - 5 * math.cos(2 * t)
+            - 2 * math.cos(3 * t)
+            - math.cos(4 * t)
+        )
         pts.append([cx + x * size / 16, cy - y * size / 16])
     cv2.fillPoly(img, [np.array(pts, dtype=np.int32)], color)
 
@@ -241,7 +260,9 @@ def effect_disco(frame):
     r, g, b = colorsys.hsv_to_rgb(hue, 1, 1)
     flash = np.full_like(frame, (int(b * 255), int(g * 255), int(r * 255)))
     beat = math.sin(t * 22) > 0
-    frame = cv2.addWeighted(frame, 0.55 if beat else 0.8, flash, 0.45 if beat else 0.2, 0)
+    frame = cv2.addWeighted(
+        frame, 0.55 if beat else 0.8, flash, 0.45 if beat else 0.2, 0
+    )
 
     beams = np.zeros_like(frame)
     n = 6
@@ -298,8 +319,12 @@ def effect_confetti(frame):
                 "phase": random.uniform(0, 6.28),
                 "color": random.choice(
                     [
-                        (0, 0, 255), (0, 255, 0), (255, 0, 0),
-                        (0, 255, 255), (255, 0, 255), (0, 215, 255),
+                        (0, 0, 255),
+                        (0, 255, 0),
+                        (255, 0, 0),
+                        (0, 255, 255),
+                        (255, 0, 255),
+                        (0, 215, 255),
                         (255, 255, 255),
                     ]
                 ),
@@ -342,7 +367,13 @@ def effect_sparkle(frame):
     for s in sparkles:
         s["life"] -= 1
         r, g, b = colorsys.hsv_to_rgb(s["hue"], 1, 1)
-        draw_star(overlay, s["x"], s["y"], s["size"], (int(b * 255), int(g * 255), int(r * 255)))
+        draw_star(
+            overlay,
+            s["x"],
+            s["y"],
+            s["size"],
+            (int(b * 255), int(g * 255), int(r * 255)),
+        )
     frame = cv2.addWeighted(overlay, 0.85, frame, 0.15, 0)
     sparkles[:] = [s for s in sparkles if s["life"] > 0]
     return frame
@@ -379,14 +410,7 @@ EFFECTS = {
     "sparkle": effect_sparkle,
     "snow": effect_snow,
 }
-LABELS = {
-    "rain": "Jempol ke bawah -> HUJAN",
-    "love": "Love -> LOVE",
-    "disco": "Rock -> DISKO",
-    "confetti": "Jempol ke atas -> CONFETTI",
-    "sparkle": "Peace / V -> KILAU",
-    "snow": "Telapak terbuka -> SALJU",
-}
+
 
 def main():
     ensure_model()
@@ -438,13 +462,6 @@ def main():
 
             for lm in hand_list:
                 draw_hand(frame, lm, w, h)
-
-            text = LABELS.get(
-                stable,
-                "Gestur: jempol bawah / love / rock / jempol atas / peace / telapak",
-            )
-            cv2.putText(frame, text, (15, h - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 4)
-            cv2.putText(frame, text, (15, h - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
 
             cv2.imshow("Gesture Effects (q = keluar)", frame)
             if cv2.waitKey(1) & 0xFF == ord("q"):
